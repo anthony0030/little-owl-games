@@ -1239,11 +1239,10 @@ function XG(early){const e=$('#xg'),[k,...r]=location.hash.slice(1).split('-'),a
  if(document.body.classList.contains('xgi')){let z=parseFloat(getComputedStyle(T).fontSize);T.style.setProperty('--xr',e.offsetWidth+20+'px');while(z>12&&T.scrollWidth>T.clientWidth+1){z-=.5;T.style.fontSize=z+'px'}}
  if(k=='story'&&!early){const h=location.hash,n=Math.max(1,parseInt(a)||1),w=setTimeout(()=>{if(location.hash!=h||document.hidden)return;const p=xgPut(k,''+n,99);if(p){xpAdd(p);XG()}},5000);off.push(()=>clearTimeout(w))}}
 
-/* Owl tunes: a small message as a short melody. Only notes of one five-note scale are used, so any message, and both owls together, sound in tune.
-   The first owl has the lower notes and the second owl the higher ones, so both can sing at the same time */
-const CH={T:7,NT:[[587.33,659.26,783.99,880,1046.5,1174.66,1318.51,1567.98],[1760,2093,2349.32,2637.02,3135.96,3520,4186.01,4698.64]],
- // a message starts with four rising notes, an answer with four falling ones
- pre:[[0,2,4,6],[7,5,3,1]],n:[8,5],k:[4,2],SONG:3,Q:7,
+/* Owl tunes: a small message as a short, low melody. Only 8 warm notes of one five-note scale are used (nothing above 1320 Hz), so every message sounds in tune and nothing is shrill.
+   Both owls use the same notes. The first four notes tell who is singing, and whether it is a message or an answer */
+const CH={T:8,NT:[523.25,587.33,659.26,783.99,880,1046.5,1174.66,1318.51],
+ pre:[[[0,2,4,6],[7,5,3,1]],[[1,3,5,7],[6,4,2,0]]],n:[8,5],k:[4,2],SONG:3,Q:7,
  mul(a,b){let r=0;while(b){if(b&1)r^=a;a=a&4?a<<1&7^3:a<<1;b>>=1}return r},
  // 4 numbers of 0-7 become up to 8 notes: any 4 of them are enough to tell all messages apart
  code(m,n){const o=[];for(let x=0;x<n;x++){let v=0;for(let i=m.length;i--;)v=this.mul(v,x)^m[i];o.push(v)}return o},
@@ -1256,27 +1255,31 @@ const CH={T:7,NT:[[587.33,659.26,783.99,880,1046.5,1174.66,1318.51,1567.98],[176
  crc(a){let c=90;for(const v of a){c^=v;for(let i=0;i<4;i++)c=c&1?c>>1^184:c>>1}return c},
  song(a){a=[...a];while(a.length%3!=1)a.push(0);const c=this.crc(a);a.push(c>>4,c&15);const o=[];for(let i=0;i<a.length;i+=3)o.push(...this.code(this.dig(a[i]|a[i+1]<<4|a[i+2]<<8,4),this.Q));return o},
  pack:(kind,seq,val)=>[kind,seq,val],
- wave(who,m,fs,x=[]){const[ty,c]=this.num(...m),y=[...this.pre[ty],...this.code(this.dig(c,this.k[ty]),this.n[ty]),...x],N=Math.round(fs*this.T/100),L=Math.round(fs*.26),s=Math.round(fs*.03),o=new Float32Array(s+N*y.length+L),A=fs*.009;
+ wave(who,m,fs,x=[]){const[ty,c]=this.num(...m),y=[...this.pre[who][ty],...this.code(this.dig(c,this.k[ty]),this.n[ty]),...x],N=Math.round(fs*this.T/100),L=Math.round(fs*.34),s=Math.round(fs*.03),o=new Float32Array(s+N*y.length+L),A=fs*.013;
   // every note is struck softly and rings out into the next one, like a music box
-  y.forEach((v,k)=>{const f=this.NT[who][v],w=2*Math.PI*f/fs,at=s+k*N,g=.62*(who?.85:1);for(let i=0;i<L;i++){const e=Math.min(1,i/A)*Math.exp(-i/fs/.054)*Math.min(1,(L-i)/(fs*.03));o[at+i]+=g*e*Math.sin(w*i)}});return o}};
+  y.forEach((v,k)=>{const f=this.NT[v],w=2*Math.PI*f/fs,at=s+k*N,g=(ty?.34:.52)*Math.sqrt(880/f);for(let i=0;i<L;i++){const e=Math.min(1,i/A)*Math.exp(-i/fs/.066)*Math.min(1,(L-i)/(fs*.03));o[at+i]+=g*e*Math.sin(w*i)}});return o}};
 /* the ear: listens to one owl, a hundred times a second */
-class Ear{constructor(fs,who,cb){this.cb=cb;this.H=Math.round(fs/100);this.W=this.H*6;this.buf=new Float32Array(this.W);this.y=new Float64Array(this.W);this.pos=0;this.n=0;this.lvl=0;this.win=Float32Array.from({length:this.W},(_,i)=>.5-.5*Math.cos(2*Math.PI*(i+.5)/this.W));this.c=CH.NT[who].map(f=>2*Math.cos(2*Math.PI*f/fs));this.L=(16+12*CH.Q)*CH.T+30;this.h=Array.from({length:this.L},()=>new Float32Array(9));this.best=null;this.mute=0;this.busy=0;CH.book()}
+class Ear{constructor(fs,who,cb){this.cb=cb;this.H=Math.round(fs/100);this.W=this.H*6;this.buf=new Float32Array(this.W);this.y=new Float64Array(this.W);this.pos=0;this.n=0;this.lvl=0;this.win=Float32Array.from({length:this.W},(_,i)=>.5-.5*Math.cos(2*Math.PI*(i+.5)/this.W));this.who=who;this.c=CH.NT.map(f=>2*Math.cos(2*Math.PI*f/fs));this.L=(16+12*CH.Q)*CH.T+30;this.h=Array.from({length:this.L},()=>new Float32Array(9));this.raw=Array.from({length:CH.T+1},()=>new Float64Array(8));this.best=null;this.mute=0;this.busy=0;CH.book()}
  feed(x){for(let i=0;i<x.length;i++){this.buf[this.pos++]=x[i];if(this.pos==this.W){this.hop();this.buf.copyWithin(0,this.H);this.pos=this.W-this.H}}}
  // somebody is in the middle of a tune
  get talking(){return this.n<this.busy}
- hop(){const{buf,win,W,y}=this,n=this.n++;let e=0,q=0;for(let i=0;i<W;i++){y[i]=buf[i]*win[i];e+=buf[i]*buf[i];q+=y[i]*y[i]}this.lvl=Math.sqrt(e/W);const r=this.h[n%this.L];let s=1e-14;for(let v=0;v<8;v++){const c=this.c[v];let a=0,b=0;for(let i=0;i<W;i++){const s=y[i]+c*a-b;b=a;a=s}s+=r[v]=Math.max(0,a*a+b*b-c*a*b)}
+ // do not listen to our own singing
+ deaf(s){this.mute=Math.max(this.mute,this.n+Math.round(s*100))}
+ hop(){const{buf,win,W,y}=this,n=this.n++;let e=0,q=0;for(let i=0;i<W;i++){y[i]=buf[i]*win[i];e+=buf[i]*buf[i];q+=y[i]*y[i]}this.lvl=Math.sqrt(e/W);const r=this.h[n%this.L],R=this.raw[n%(CH.T+1)],O=this.raw[(n+1)%(CH.T+1)];let s=1e-14,t=1e-14;for(let v=0;v<8;v++){const c=this.c[v];let a=0,b=0;for(let i=0;i<W;i++){const s=y[i]+c*a-b;b=a;a=s}t+=R[v]=Math.max(0,a*a+b*b-c*a*b);
+   // take away what still rings from the note before
+   s+=r[v]=Math.max(0,R[v]-.16*O[v])}
   // share of each note; the last one is how much of all the sound around is in these notes
-  for(let v=0;v<8;v++)r[v]/=s;r[8]=s/(q*W*.38+1e-14);this.look(n)}
+  for(let v=0;v<8;v++)r[v]/=s;r[8]=t/(q*W*.38+1e-14);this.look(n)}
  row(i){return this.h[(i%this.L+this.L)%this.L]}
  // was that a whole tune, ending now?
- look(n){const T=CH.T;if(this.best&&n>this.best.n+4){const r=this.best,m=r.m;this.best=null;this.mute=n+54;if(m.kind==CH.SONG&&m.val>0&&m.val<13){this.long={m,at:r.bn,end:r.bn+m.val*CH.Q*T+5};this.busy=this.mute=this.long.end+54}else this.cb(m)}
+ look(n){const T=CH.T;if(this.best&&n>this.best.n+4){const r=this.best,m=r.m;this.best=null;this.mute=n+62;if(m.kind==CH.SONG&&m.val>0&&m.val<13){this.long={m,at:r.bn,end:r.bn+m.val*CH.Q*T+5};this.busy=this.mute=this.long.end+62}else this.cb(m)}
   if(this.long&&n>=this.long.end){const l=this.long;this.long=null;this.cb({...l.m,x:this.song1(l.at,l.m.val,[0])||this.song1(l.at,l.m.val,[0,-1,1,-2,2,-3,3,-4,4])})}
   if(n<17*T||n<this.mute)return;
-  {let p=0;for(let i=0;i<4;i++)p+=this.row(n-(3-i)*T)[CH.pre[0][i]];if(p>2.6)this.busy=Math.max(this.busy,n+9*T)}
-  for(const ty of[0,1]){const N=CH.n[ty],M=4+N;let p=0;for(let i=0;i<4;i++)p+=this.row(n-(M-1-i)*T)[CH.pre[ty][i]];if(p<(ty?2.75:2.6)||ty&&n<this.busy-2)continue;const R=[];let g=0;for(let i=0;i<N;i++){const r=this.row(n-(N-1-i)*T);R.push(r);g+=r[8]}
+  {let p=0;for(let i=0;i<4;i++)p+=this.row(n-(3-i)*T)[CH.pre[this.who][0][i]];if(p>2.6)this.busy=Math.max(this.busy,n+9*T)}
+  for(const ty of[0,1]){const N=CH.n[ty],M=4+N;let p=0;for(let i=0;i<4;i++)p+=this.row(n-(M-1-i)*T)[CH.pre[this.who][ty][i]];if(p<(ty?2.75:2.6)||ty&&n<this.busy-2)continue;const R=[];let g=0;for(let i=0;i<N;i++){const r=this.row(n-(N-1-i)*T);R.push(r);g+=r[8]}
    const B=CH.B[ty],K=B.length/N;let b=0,bs=-1,s2=-1;for(let c=0,o=0;c<K;c++){let s=0;for(let k=0;k<N;k++)s+=R[k][B[o++]];if(s>bs){s2=bs;bs=s;b=c}else if(s>s2)s2=s}const sc=(p+bs)/M;
    // only when it is clearly this message and no other. If in doubt, the other owl will sing it again
-   if(bs/N<(ty?.56:.6)||bs-s2<(ty?1:1.2)||g/N<.005)continue;const m=CH.read(ty,b);if(m&&(!this.best||sc>this.best.s))this.best={n:this.best?this.best.n:n,bn:n,s:sc,m:{...m,score:sc}}}}
+   if(bs/N<(ty?.56:.6)||bs-s2<(ty?1.2:1.5)||g/N<.005)continue;const m=CH.read(ty,b);if(m&&(!this.best||sc>this.best.s))this.best={n:this.best?this.best.n:n,bn:n,s:sc,m:{...m,score:sc}}}}
  // the sound can skip a little on a busy phone, so if needed find the beat again for every group
  song1(at,nb,D){const N=CH.n[0],B=CH.B[0],o=[];for(let g=0;g<nb;g++){let P=null,pb=-1,pd=0;for(const d of D){const R=[];let c=0;for(let k=0;k<CH.Q;k++){const r=this.row(at+d+(g*CH.Q+k+1)*CH.T);R.push(r);let m=0;for(let v=0;v<8;v++)if(r[v]>m)m=r[v];c+=m}c-=Math.abs(d)*.04;if(c>pb){pb=c;P=R;pd=d}}at+=pd;let b=0,bs=-1;for(let c=0;c<4096;c++){let s=0;for(let k=0;k<CH.Q;k++)s+=P[k][B[c*N+k]];if(s>bs){bs=s;b=c}}o.push(b&15,b>>4&15,b>>8&15)}const e=o.splice(-2);return CH.crc(o)==(e[0]<<4|e[1])?o:null}}
 
@@ -1305,7 +1308,7 @@ LK={on:false,me:-1,k:'',par:0,seed:0,ac:null,str:null,ears:[],q:[],inq:[],tx:0,r
   if(me!=this.life)throw{name:'left'};this.node=n;src.connect(n);n.connect(ac.destination);awake()},
  close(bye){const was=this.on,ac=this.ac,s=this.str;if(was&&bye){const m=[BYE,this.tx=this.tx+1&3,0];this.say(m);this.say(m)}const o=this.out;this.life++;this.on=false;this.q=[];this.inq=[];this.game=null;this.ears=[];this.out=Promise.resolve();if(this.wa)this.wa.r(0);this.wa=null;this.ac=this.str=null;this.me=-1;$('#lks')?.remove();if(ac)o.then(()=>{s&&s.getTracks().forEach(q=>q.stop());ac.close().catch(()=>{});try{if(!LK.ac&&navigator.audioSession)navigator.audioSession.type='ambient'}catch(e){}if(!LK.ac)snd.fresh()})},
  // one sound after the other: an owl has only one beak
- say(m,v=this.me){const ac=this.ac;if(!ac)return Promise.resolve();return this.out=this.out.then(async()=>{for(let i=0;i<14&&m[0]!=ACK&&ac.state!='closed'&&this.ears.some(e=>e.talking);i++)await nap(120);if(ac.state=='closed')return;if(ac.state!='running')await Promise.race([ac.resume().catch(()=>{}),nap(300)]);const w=CH.wave(v,CH.pack(...m),ac.sampleRate,m[3]),b=ac.createBuffer(1,w.length,ac.sampleRate),s=ac.createBufferSource();b.getChannelData(0).set(w);s.buffer=b;s.connect(ac.destination);s.start();await nap(w.length/ac.sampleRate*1000+20)})},
+ say(m,v=this.me){const ac=this.ac;if(!ac)return Promise.resolve();return this.out=this.out.then(async()=>{for(let i=0;i<14&&m[0]!=ACK&&ac.state!='closed'&&this.ears.some(e=>e.talking);i++)await nap(120);if(ac.state=='closed')return;if(ac.state!='running')await Promise.race([ac.resume().catch(()=>{}),nap(300)]);const w=CH.wave(v,CH.pack(...m),ac.sampleRate,m[3]),b=ac.createBuffer(1,w.length,ac.sampleRate),s=ac.createBufferSource();b.getChannelData(0).set(w);s.buffer=b;s.connect(ac.destination);this.ears.forEach(e=>e.deaf(w.length/ac.sampleRate));s.start();await nap(w.length/ac.sampleRate*1000+20)})},
  // ---- sending: say it until the other owl answers
  send(kind,val){this.q.push([kind,this.tx=this.tx+1&3,val]);this.pump()},
  info(){if(this.told)return;this.told=1;const p=PL.me(),x=CH.song(lkPut(p));this.q.push([INFO,this.tx=this.tx+1&3,x.length/CH.Q,x]);this.pump()},
