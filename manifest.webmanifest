@@ -1,0 +1,29 @@
+{
+ "id": "./",
+ "name": "Little Owl’s games",
+ "short_name": "Little Owl",
+ "description": "Free games for children on the way to Thassos. No adverts, and they work without internet.",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#A9DCF2",
+ "theme_color": "#1F5FAE",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
