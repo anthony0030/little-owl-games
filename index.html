@@ -1239,33 +1239,46 @@ function XG(early){const e=$('#xg'),[k,...r]=location.hash.slice(1).split('-'),a
  if(document.body.classList.contains('xgi')){let z=parseFloat(getComputedStyle(T).fontSize);T.style.setProperty('--xr',e.offsetWidth+20+'px');while(z>12&&T.scrollWidth>T.clientWidth+1){z-=.5;T.style.fontSize=z+'px'}}
  if(k=='story'&&!early){const h=location.hash,n=Math.max(1,parseInt(a)||1),w=setTimeout(()=>{if(location.hash!=h||document.hidden)return;const p=xgPut(k,''+n,99);if(p){xpAdd(p);XG()}},5000);off.push(()=>clearTimeout(w))}}
 
-/* Owl chirps: a small message in 16 short notes. Each owl has its own voice (its own notes), so both can talk at the same time.
-   In each voice two sets of 16 notes take turns, so the echo of one note never disturbs the next */
-const CH={T:.05,pre:[0,15,5,10],n:12,hoot:.11,V:[[1500,2520],[3560,4580]],S:60,
- mul(a,b){let r=0;while(b){if(b&1)r^=a;a=a&8?a<<1&15^3:a<<1;b>>=1}return r},
- // 4 numbers of 0-15 become 12, so every two messages differ in at least 9 notes
- code(m){const o=[];for(let x=1;x<=this.n;x++){let v=0;for(let i=4;i--;)v=this.mul(v,x)^m[i];o.push(v)}return o},
- pack:(kind,seq,val)=>[kind,seq,val>>4,val&15],
- book(){if(this.B)return this.B;const n=this.n,B=new Uint8Array(65536*n),M=Array.from({length:n},(_,k)=>Array.from({length:4},(_,p)=>Array.from({length:16},(_,v)=>{for(let i=0;i<p;i++)v=this.mul(v,k+1);return v})));for(let c=0;c<65536;c++)for(let k=0;k<n;k++)B[c*n+k]=M[k][0][c>>12]^M[k][1][c>>8&15]^M[k][2][c>>4&15]^M[k][3][c&15];return this.B=B},
- // a longer song after the message, for a name: groups of 4 numbers become 7 notes, with a check at the end
- SONG:3,Q:7,crc(a){let c=90;for(const v of a){c^=v;for(let i=0;i<4;i++)c=c&1?c>>1^184:c>>1}return c},
- song(a){a=[...a];while(a.length%4!=2)a.push(0);const c=this.crc(a);a.push(c>>4,c&15);const o=[];for(let i=0;i<a.length;i+=4)o.push(...this.code(a.slice(i,i+4)).slice(0,this.Q));return o},
- wave(who,m,fs,x=[]){const V=this.V[who],y=[...this.pre,...this.code(m),...x],N=Math.round(fs*this.T),h=Math.round(fs*this.hoot),g=Math.round(fs*.02),R=fs*.006,o=new Float32Array(h+g+N*y.length+Math.round(fs*.02));let p=0;
-  for(let i=0;i<h;i++){const u=i/h;p+=2*Math.PI*((who?760:540)-190*u)/fs;o[i]=.45*Math.sin(Math.PI*u)*(Math.sin(p)+.2*Math.sin(2*p))}
-  y.forEach((v,k)=>{const f=V[k%2]+v*this.S;for(let i=0;i<N;i++){const e=Math.min(1,i/R,(N-i)/R);o[h+g+k*N+i]=.8*(.5-.5*Math.cos(Math.PI*e))*Math.sin(2*Math.PI*f*i/fs)}});return o}};
-/* the ear: listens to one voice, a hundred times a second */
-class Ear{constructor(fs,who,cb){this.cb=cb;this.H=Math.round(fs/100);this.W=this.H*4;this.buf=new Float32Array(this.W);this.y=new Float64Array(this.W);this.pos=0;this.n=0;this.lvl=0;this.win=Float32Array.from({length:this.W},(_,i)=>.5-.5*Math.cos(2*Math.PI*(i+.5)/this.W));this.N=4+CH.n;this.K=this.N*5;this.c=CH.V[who].map(b=>Float64Array.from({length:16},(_,v)=>2*Math.cos(2*Math.PI*(b+v*CH.S)/fs)));this.h=Array.from({length:this.K+20+8*CH.Q*5},()=>[new Float32Array(16),new Float32Array(16)]);this.best=null;this.mute=0;CH.book()}
+/* Owl tunes: a small message as a short melody. Only notes of one five-note scale are used, so any message, and both owls together, sound in tune.
+   The first owl has the lower notes and the second owl the higher ones, so both can sing at the same time */
+const CH={T:7,NT:[[587.33,659.26,783.99,880,1046.5,1174.66,1318.51,1567.98],[1760,2093,2349.32,2637.02,3135.96,3520,4186.01,4698.64]],
+ // a message starts with four rising notes, an answer with four falling ones
+ pre:[[0,2,4,6],[7,5,3,1]],n:[8,5],k:[4,2],SONG:3,Q:7,
+ mul(a,b){let r=0;while(b){if(b&1)r^=a;a=a&4?a<<1&7^3:a<<1;b>>=1}return r},
+ // 4 numbers of 0-7 become up to 8 notes: any 4 of them are enough to tell all messages apart
+ code(m,n){const o=[];for(let x=0;x<n;x++){let v=0;for(let i=m.length;i--;)v=this.mul(v,x)^m[i];o.push(v)}return o},
+ // kind, seq 0-3, val -> which tune (0 message, 1 answer) and its number
+ num(kind,seq,val){return kind==15?[1,(val&15)<<2|seq&3]:[0,(kind==0?val&255:256+(kind<<5)+(kind==1?val:val&31)+(kind>1?64:0))<<2|seq&3]},
+ read(ty,c){const seq=c&3,v=c>>2;if(ty)return{kind:15,seq,val:v};if(v<256)return{kind:0,seq,val:v};const w=v-256;if(w<32)return null;if(w<96)return{kind:1,seq,val:w-32};const k=w-64>>5,q=w-64&31;return k>1&&k<7?{kind:k,seq,val:q}:null},
+ dig:(c,k)=>Array.from({length:k},(_,i)=>c>>3*i&7),
+ book(){if(this.B)return this.B;return this.B=[0,1].map(t=>{const N=1<<3*this.k[t],n=this.n[t],B=new Uint8Array(N*n);for(let c=0;c<N;c++)B.set(this.code(this.dig(c,this.k[t]),n),c*n);return B})},
+ // a longer song after the message, for a name: 3 numbers of 0-15 become 7 notes, with a check at the end
+ crc(a){let c=90;for(const v of a){c^=v;for(let i=0;i<4;i++)c=c&1?c>>1^184:c>>1}return c},
+ song(a){a=[...a];while(a.length%3!=1)a.push(0);const c=this.crc(a);a.push(c>>4,c&15);const o=[];for(let i=0;i<a.length;i+=3)o.push(...this.code(this.dig(a[i]|a[i+1]<<4|a[i+2]<<8,4),this.Q));return o},
+ pack:(kind,seq,val)=>[kind,seq,val],
+ wave(who,m,fs,x=[]){const[ty,c]=this.num(...m),y=[...this.pre[ty],...this.code(this.dig(c,this.k[ty]),this.n[ty]),...x],N=Math.round(fs*this.T/100),L=Math.round(fs*.26),s=Math.round(fs*.03),o=new Float32Array(s+N*y.length+L),A=fs*.009;
+  // every note is struck softly and rings out into the next one, like a music box
+  y.forEach((v,k)=>{const f=this.NT[who][v],w=2*Math.PI*f/fs,at=s+k*N,g=.62*(who?.85:1);for(let i=0;i<L;i++){const e=Math.min(1,i/A)*Math.exp(-i/fs/.054)*Math.min(1,(L-i)/(fs*.03));o[at+i]+=g*e*Math.sin(w*i)}});return o}};
+/* the ear: listens to one owl, a hundred times a second */
+class Ear{constructor(fs,who,cb){this.cb=cb;this.H=Math.round(fs/100);this.W=this.H*6;this.buf=new Float32Array(this.W);this.y=new Float64Array(this.W);this.pos=0;this.n=0;this.lvl=0;this.win=Float32Array.from({length:this.W},(_,i)=>.5-.5*Math.cos(2*Math.PI*(i+.5)/this.W));this.c=CH.NT[who].map(f=>2*Math.cos(2*Math.PI*f/fs));this.L=(16+12*CH.Q)*CH.T+30;this.h=Array.from({length:this.L},()=>new Float32Array(9));this.best=null;this.mute=0;this.busy=0;CH.book()}
  feed(x){for(let i=0;i<x.length;i++){this.buf[this.pos++]=x[i];if(this.pos==this.W){this.hop();this.buf.copyWithin(0,this.H);this.pos=this.W-this.H}}}
- hop(){const{buf,win,W,y}=this,n=this.n++;let e=0;for(let i=0;i<W;i++){y[i]=buf[i]*win[i];e+=buf[i]*buf[i]}this.lvl=Math.sqrt(e/W);const row=this.h[n%this.h.length];for(const q of[0,1])for(let v=0;v<16;v++){const c=this.c[q][v];let a=0,b=0;for(let i=0;i<W;i++){const s=y[i]+c*a-b;b=a;a=s}row[q][v]=Math.max(0,a*a+b*b-c*a*b)}this.look(n)}
- song(at,nb){return this.song1(at,nb,[0])||this.song1(at,nb,[0,-1,1,-2,2,-3,3,-4,4])}
- song1(at,nb,D){const L=this.h.length,N=CH.n,B=CH.B,o=[];for(let g=0;g<nb;g++){// the sound can skip a little on a busy phone, so find the beat again for every group
-   let P=null,pb=-1,pd=0;for(const d of D){const R=[];let c=0;for(let k=0;k<CH.Q;k++){const i=g*CH.Q+k,q=this.h[((at+d+(i+1)*5)%L+L)%L][i%2];let s=1e-12,m=0;for(const v of q){s+=v;if(v>m)m=v}c+=m/s;R.push(Array.from(q,v=>v/s))}c-=Math.abs(d)*.04;if(c>pb){pb=c;P=R;pd=d}}at+=pd;let b=0,bs=-1;for(let c=0;c<65536;c++){let s=0;for(let k=0;k<CH.Q;k++)s+=P[k][B[c*N+k]];if(s>bs){bs=s;b=c}}o.push(b>>12,b>>8&15,b>>4&15,b&15)}const e=o.splice(-2);return CH.crc(o)==(e[0]<<4|e[1])?o:null}
- // was that a whole message, ending now?
- look(n){const L=this.h.length;if(this.best&&n>this.best.n+4){const r=this.best,m={kind:r.c0,seq:r.c1,val:r.c2,score:r.s,hit:r.hit};this.best=null;this.mute=n+30;if(m.kind==CH.SONG&&m.val>0&&m.val<9){this.long={m,at:r.bn,end:r.bn+m.val*CH.Q*5+5};this.mute=this.long.end+20}else this.cb(m)}
-  if(this.long&&n>=this.long.end){const l=this.long;this.long=null;this.cb({...l.m,x:this.song(l.at,l.m.val)})}
-  if(n<this.K||n<this.mute)return;const at=i=>this.h[((n-(this.N-1-i)*5)%L+L)%L][i%2];let ok=0;for(let i=0;i<4;i++){const r=at(i);let m=0;for(let v=1;v<16;v++)if(r[v]>r[m])m=v;ok+=m==CH.pre[i]}if(ok<3)return;
-  const N=CH.n,P=new Float32Array(N*16),T=new Uint8Array(N);for(let i=0;i<N;i++){const r=at(4+i);let s=1e-12,m=0;for(let v=0;v<16;v++){s+=r[v];if(r[v]>r[m])m=v}T[i]=m;for(let v=0;v<16;v++)P[i*16+v]=r[v]/s}
-  const B=CH.B;let b=0,bs=-1;for(let c=0,o=0;c<65536;c++){let s=0;for(let k=0;k<N;k++)s+=P[k*16+B[o++]];if(s>bs){bs=s;b=c}}let hit=0;for(let k=0;k<N;k++)hit+=B[b*N+k]==T[k];if(hit<9||bs<4.5)return;if(!this.best||bs>this.best.s)this.best={n:this.best?this.best.n:n,bn:n,s:bs,hit,c0:b>>12,c1:b>>8&15,c2:b&255}}}
+ // somebody is in the middle of a tune
+ get talking(){return this.n<this.busy}
+ hop(){const{buf,win,W,y}=this,n=this.n++;let e=0,q=0;for(let i=0;i<W;i++){y[i]=buf[i]*win[i];e+=buf[i]*buf[i];q+=y[i]*y[i]}this.lvl=Math.sqrt(e/W);const r=this.h[n%this.L];let s=1e-14;for(let v=0;v<8;v++){const c=this.c[v];let a=0,b=0;for(let i=0;i<W;i++){const s=y[i]+c*a-b;b=a;a=s}s+=r[v]=Math.max(0,a*a+b*b-c*a*b)}
+  // share of each note; the last one is how much of all the sound around is in these notes
+  for(let v=0;v<8;v++)r[v]/=s;r[8]=s/(q*W*.38+1e-14);this.look(n)}
+ row(i){return this.h[(i%this.L+this.L)%this.L]}
+ // was that a whole tune, ending now?
+ look(n){const T=CH.T;if(this.best&&n>this.best.n+4){const r=this.best,m=r.m;this.best=null;this.mute=n+54;if(m.kind==CH.SONG&&m.val>0&&m.val<13){this.long={m,at:r.bn,end:r.bn+m.val*CH.Q*T+5};this.busy=this.mute=this.long.end+54}else this.cb(m)}
+  if(this.long&&n>=this.long.end){const l=this.long;this.long=null;this.cb({...l.m,x:this.song1(l.at,l.m.val,[0])||this.song1(l.at,l.m.val,[0,-1,1,-2,2,-3,3,-4,4])})}
+  if(n<17*T||n<this.mute)return;
+  {let p=0;for(let i=0;i<4;i++)p+=this.row(n-(3-i)*T)[CH.pre[0][i]];if(p>2.6)this.busy=Math.max(this.busy,n+9*T)}
+  for(const ty of[0,1]){const N=CH.n[ty],M=4+N;let p=0;for(let i=0;i<4;i++)p+=this.row(n-(M-1-i)*T)[CH.pre[ty][i]];if(p<(ty?2.75:2.6)||ty&&n<this.busy-2)continue;const R=[];let g=0;for(let i=0;i<N;i++){const r=this.row(n-(N-1-i)*T);R.push(r);g+=r[8]}
+   const B=CH.B[ty],K=B.length/N;let b=0,bs=-1,s2=-1;for(let c=0,o=0;c<K;c++){let s=0;for(let k=0;k<N;k++)s+=R[k][B[o++]];if(s>bs){s2=bs;bs=s;b=c}else if(s>s2)s2=s}const sc=(p+bs)/M;
+   // only when it is clearly this message and no other. If in doubt, the other owl will sing it again
+   if(bs/N<(ty?.56:.6)||bs-s2<(ty?1:1.2)||g/N<.005)continue;const m=CH.read(ty,b);if(m&&(!this.best||sc>this.best.s))this.best={n:this.best?this.best.n:n,bn:n,s:sc,m:{...m,score:sc}}}}
+ // the sound can skip a little on a busy phone, so if needed find the beat again for every group
+ song1(at,nb,D){const N=CH.n[0],B=CH.B[0],o=[];for(let g=0;g<nb;g++){let P=null,pb=-1,pd=0;for(const d of D){const R=[];let c=0;for(let k=0;k<CH.Q;k++){const r=this.row(at+d+(g*CH.Q+k+1)*CH.T);R.push(r);let m=0;for(let v=0;v<8;v++)if(r[v]>m)m=r[v];c+=m}c-=Math.abs(d)*.04;if(c>pb){pb=c;P=R;pd=d}}at+=pd;let b=0,bs=-1;for(let c=0;c<4096;c++){let s=0;for(let k=0;k<CH.Q;k++)s+=P[k][B[c*N+k]];if(s>bs){bs=s;b=c}}o.push(b&15,b>>4&15,b>>8&15)}const e=o.splice(-2);return CH.crc(o)==(e[0]<<4|e[1])?o:null}}
 
 /* ---- two phones, one game: the owls chirp the moves to each other. No internet, and the sound is never recorded ---- */
 Object.assign(TX.en,{lkc:'Two phones',lkd:'The owls chirp to each other',lkq:'May we use your microphone?',lk1b:'So your owl can hear the other phone chirp. That is how the two phones play together.',lk2b:'We only listen for owl chirps. Nothing is recorded, and nothing is sent.',lk3b:'Tap “Allow”. The microphone switches off when you leave the game.',lkm:'One moment…',lkcl:'Looking for the other phone…',lkcs:'Open the same game there and choose “Two phones”. Keep the phones close together, with the sound up.',lkok:'The owls found each other!',lkno:'This browser has no microphone here. Open the page in Safari or Chrome.',lkde:'The microphone is not working here',lkd1:'Settings → Apps → Safari → Microphone → Allow. On older iPhones: Settings → Safari → Microphone.',lkd2:'Chrome → Settings → Site settings → Microphone. Allow this website.',lkd3:'Did you just tap “Allow”?',lkdh:'Then tap “Try again”. Inside another app it cannot work, so open the page in Safari or Chrome.',lkta:'Try again',lkyt:'Your turn',lkwt:n=>n+' is playing',lkch:'Chirping…',lkfa:'They can’t hear us. Move the phones closer, and turn the sound up.',lkoo:'Other owl',lkwn:'You won!',lkls:n=>n+' won.',lkby:n=>n+' has left the game.',lkme:'You are playing with',lkmf:'Finding out who it is…'});
@@ -1279,40 +1292,44 @@ nap=ms=>new Promise(r=>setTimeout(r,ms)),
 pv=v=>v=='L'?'2':v,lkO=()=>LK.pal&&LK.pal.n||t.lkoo,lkNm=i=>LK.on?(i==LK.me?t.you:lkO()):t.p(i+1),lkWon=i=>LK.on?(i==LK.me?t.lkwn:t.lkls(lkO())):t.wonp(i+1),
 // letters a name can have, one number each. The order must never change: only add to the end
 LKA=' 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZαβγδεζηθικλμνξοπρστυφχψωςάέήίόύώϊϋΐΰΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩΆΈΉΊΌΎΏ-.!_абвгдежзийклмнопрстуфхцчшщъыьэюяАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯјљњћђџěřäöüßéèàçñáíóúâêôîășțćčšžđåøæ',
-lkPut=p=>{const a=[p.h&15,p.b&15];for(const c of [...(p.n||'').normalize('NFC')].flatMap(c=>LKA.includes(c)?c:[...c.normalize('NFD')].filter(q=>LKA.includes(q)))){const v=LKA.indexOf(c)+1;a.push(v>>4,v&15)}return a},
-lkGet=a=>{let n='';for(let i=2;i+1<a.length;i+=2){const v=a[i]<<4|a[i+1];if(v)n+=LKA[v-1]||''}return{n:cln(n),h:Math.min(a[0],HAT.length-1),b:Math.min(a[1],ABG.length-1)}},lkLost=i=>LK.on&&i!=LK.me,
+// ordinary names fit in small alphabets of 31 letters, which makes the tune much shorter
+LKS=['','abcdefghijklmnopqrstuvwxyz -.\'é','αβγδεζηθικλμνξοπρστυφχψωάέήίόύώ'],lkCap=n=>n.replace(/(^|[ \-])(\S)/g,(m,a,b)=>a+b.toUpperCase()),
+lkPut=p=>{const n=[...(p.n||'').normalize('NFC')].flatMap(c=>LKA.includes(c)?c:[...c.normalize('NFD')].filter(q=>LKA.includes(q))).join(''),lo=n.toLowerCase().replace(/ς/g,'σ'),cap=n!=n.toLowerCase()?1:0,g=[1,2].find(q=>[...lo].every(c=>LKS[q].includes(c)))||0,fin=x=>x.replace(/σ(?=$|[ \-])/g,'ς'),ok=g&&(cap?lkCap(fin(lo)):fin(lo))==n,G=ok?g:0;let b='';const w=(v,k)=>b+=v.toString(2).padStart(k,'0');w(p.h&15,4);w(p.b&7,3);w(cap,1);w(G,2);for(const c of ok?lo:n)ok?w(LKS[G].indexOf(c)+1,5):w(LKA.indexOf(c)+1,8);while(b.length%4)b+='0';return b.match(/.{4}/g).map(q=>parseInt(q,2))},
+lkGet=a=>{const b=a.map(v=>v.toString(2).padStart(4,'0')).join('');let i=0;const g=k=>{const v=parseInt(b.slice(i,i+k)||'0',2);i+=k;return v},h=g(4),c=g(3),cap=g(1),G=g(2),k=G?5:8,T=G?LKS[G]:LKA;let n='';while(T&&i+k<=b.length){const v=g(k);if(!v)break;n+=T[v-1]||''}if(G){n=n.replace(/σ(?=$|[ \-])/g,'ς');if(cap)n=lkCap(n)}return{n:cln(n),h:Math.min(h,HAT.length-1),b:Math.min(c,ABG.length-1)}},lkLost=i=>LK.on&&i!=LK.me,
 HI=0,MV=1,NEW=4,BYE=6,INFO=3,ACK=15,
-LK={on:false,me:-1,k:'',par:0,seed:0,ac:null,str:null,ears:[],q:[],inq:[],tx:0,rx:15,out:Promise.resolve(),wa:null,tb:0,game:null,life:0,
+LK={on:false,me:-1,k:'',par:0,seed:0,ac:null,str:null,ears:[],q:[],inq:[],tx:0,rx:3,out:Promise.resolve(),wa:null,tb:0,game:null,life:0,
  // ---- the microphone and the speaker
  async open(){try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){}const md=navigator.mediaDevices;if(!md||!md.getUserMedia)throw{name:'none'};const me=++this.life,s=await md.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1}});if(me!=this.life){s.getTracks().forEach(q=>q.stop());throw{name:'left'}}this.str=s;const ac=this.ac=new(window.AudioContext||window.webkitAudioContext)();if(ac.state!='running')ac.resume().catch(()=>{});
   this.ears=[0,1].map(v=>new Ear(ac.sampleRate,v,m=>this.hear(m,v)));const feed=x=>this.ears.forEach(e=>e.feed(x)),src=ac.createMediaStreamSource(s);let n;
   try{const u=URL.createObjectURL(new Blob(["registerProcessor('ear',class extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(1024);this.n=0}process(i){const c=i[0][0];if(c){this.b.set(c,this.n);this.n+=c.length;if(this.n>=1024){this.port.postMessage(this.b.slice());this.n=0}}return true}})"],{type:'text/javascript'}));await ac.audioWorklet.addModule(u);n=new AudioWorkletNode(ac,'ear');n.port.onmessage=e=>feed(e.data)}catch(e){n=ac.createScriptProcessor(2048,1,1);n.onaudioprocess=e=>feed(e.inputBuffer.getChannelData(0))}
   if(me!=this.life)throw{name:'left'};this.node=n;src.connect(n);n.connect(ac.destination);awake()},
- close(bye){const was=this.on,ac=this.ac,s=this.str;if(was&&bye){const m=[BYE,this.tx=this.tx+1&15,0];this.say(m);this.say(m)}const o=this.out;this.life++;this.on=false;this.q=[];this.inq=[];this.game=null;this.ears=[];this.out=Promise.resolve();if(this.wa)this.wa.r(0);this.wa=null;this.ac=this.str=null;this.me=-1;$('#lks')?.remove();if(ac)o.then(()=>{s&&s.getTracks().forEach(q=>q.stop());ac.close().catch(()=>{});try{if(!LK.ac&&navigator.audioSession)navigator.audioSession.type='ambient'}catch(e){}if(!LK.ac)snd.fresh()})},
+ close(bye){const was=this.on,ac=this.ac,s=this.str;if(was&&bye){const m=[BYE,this.tx=this.tx+1&3,0];this.say(m);this.say(m)}const o=this.out;this.life++;this.on=false;this.q=[];this.inq=[];this.game=null;this.ears=[];this.out=Promise.resolve();if(this.wa)this.wa.r(0);this.wa=null;this.ac=this.str=null;this.me=-1;$('#lks')?.remove();if(ac)o.then(()=>{s&&s.getTracks().forEach(q=>q.stop());ac.close().catch(()=>{});try{if(!LK.ac&&navigator.audioSession)navigator.audioSession.type='ambient'}catch(e){}if(!LK.ac)snd.fresh()})},
  // one sound after the other: an owl has only one beak
- say(m,v=this.me){const ac=this.ac;if(!ac)return Promise.resolve();return this.out=this.out.then(async()=>{if(ac.state=='closed')return;if(ac.state!='running')await Promise.race([ac.resume().catch(()=>{}),nap(300)]);const w=CH.wave(v,CH.pack(...m),ac.sampleRate,m[3]),b=ac.createBuffer(1,w.length,ac.sampleRate),s=ac.createBufferSource();b.getChannelData(0).set(w);s.buffer=b;s.connect(ac.destination);s.start();await nap(w.length/ac.sampleRate*1000+20)})},
+ say(m,v=this.me){const ac=this.ac;if(!ac)return Promise.resolve();return this.out=this.out.then(async()=>{for(let i=0;i<14&&m[0]!=ACK&&ac.state!='closed'&&this.ears.some(e=>e.talking);i++)await nap(120);if(ac.state=='closed')return;if(ac.state!='running')await Promise.race([ac.resume().catch(()=>{}),nap(300)]);const w=CH.wave(v,CH.pack(...m),ac.sampleRate,m[3]),b=ac.createBuffer(1,w.length,ac.sampleRate),s=ac.createBufferSource();b.getChannelData(0).set(w);s.buffer=b;s.connect(ac.destination);s.start();await nap(w.length/ac.sampleRate*1000+20)})},
  // ---- sending: say it until the other owl answers
- send(kind,val){this.q.push([kind,this.tx=this.tx+1&15,val]);this.pump()},
- info(){const p=PL.me(),x=CH.song(lkPut(p));this.q.push([INFO,this.tx=this.tx+1&15,x.length/CH.Q,x]);this.pump()},
- async pump(){if(this.tb)return;this.tb=1;const me=this.life;while(this.q.length&&me==this.life){const m=this.q[0];let ok=0;for(let n=0;n<25&&!ok&&me==this.life;n++){this.show(n>2?'fa':'ch');const got=new Promise(r=>this.wa={m,r});await this.say(m);ok=await Promise.race([got,nap((m[3]?5200:2100)+Math.random()*500).then(()=>0)])}if(me!=this.life){break}this.wa=null;if(!ok){this.tb=0;this.show('re');return}if(this.q[0]==m)this.q.shift()}this.tb=0;if(me==this.life)this.show();else if(this.q.length)this.pump()},
+ send(kind,val){this.q.push([kind,this.tx=this.tx+1&3,val]);this.pump()},
+ info(){if(this.told)return;this.told=1;const p=PL.me(),x=CH.song(lkPut(p));this.q.push([INFO,this.tx=this.tx+1&3,x.length/CH.Q,x]);this.pump()},
+ // wait for an answer, and longer while the other owl is still singing
+ async quiet(ms,me){await nap(ms);for(let i=0;i<60&&me==this.life&&this.ears.some(e=>e.talking);i++)await nap(120);await nap(60);return 0},
+ async pump(){if(this.tb)return;this.tb=1;const me=this.life;while(this.q.length&&me==this.life){const m=this.q[0];let ok=0;for(let n=0;n<25&&!ok&&me==this.life;n++){this.show(n>2?'fa':'ch');const got=new Promise(r=>this.wa={m,r});await this.say(m);ok=await Promise.race([got,this.quiet(1600+Math.random()*(n?1900:500),me)])}if(me!=this.life){break}this.wa=null;if(!ok){this.tb=0;this.show('re');return}if(this.q[0]==m)this.q.shift()}this.tb=0;if(me==this.life)this.show();else if(this.q.length)this.pump()},
  // ---- hearing
  mine(m){return[this.hm,this.old].some(q=>q&&q[1]==m.seq&&q[2]==m.val)},
- hear(m,v){if(v==this.me||m.kind==HI&&this.mine(m))return;(window.LKLOG=window.LKLOG||[]).push(m);const w=this.wa;if(this.me<0&&!this.pick(m,v))return;if(m.kind==ACK){if(w&&w.m[1]==m.seq&&w.m[2]==m.val)w.r(1);return}const ans=()=>nap(60).then(()=>this.say([ACK,m.seq,m.val]));
-  if(m.kind==HI){if(this.me!=1)return;ans();if(this.on&&this.hi==m.seq*256+m.val&&this.rx==m.seq)return;this.hi=m.seq*256+m.val;this.rx=m.seq;this.tx=15;this.q=[];this.inq=[];this.k=LKG[m.val>>5];this.seed=m.val&31;this.par=0;this.start(1);return}
-  if(!this.on||m.kind==INFO&&!m.x)return;if(m.seq==this.rx)return m.kind==BYE?0:ans();if(m.seq!=(this.rx+1&15))return;if(m.kind==BYE){this.rx=m.seq;this.left();return}if(![MV,NEW,NEW+1,INFO].includes(m.kind))return;this.rx=m.seq;ans();if(m.kind==INFO){this.pal=lkGet(m.x);this.met();return}
+ hear(m,v){if(v==this.me||m.kind==HI&&this.mine(m))return;(window.LKLOG=window.LKLOG||[]).push(m);const w=this.wa;if(this.me<0&&!this.pick(m,v))return;if(m.kind==ACK){if(w&&w.m[1]==m.seq&&(w.m[2]&15)==m.val)w.r(1);return}const ans=()=>nap(60).then(()=>this.say([ACK,m.seq,m.val]));
+  if(m.kind==HI){if(this.me!=1)return;ans();if(this.on&&this.hi==m.seq*256+m.val&&this.rx==m.seq)return;this.hi=m.seq*256+m.val;this.rx=m.seq;this.tx=3;this.q=[];this.inq=[];this.k=LKG[m.val>>5];this.seed=m.val&31;this.par=0;this.start(1);return}
+  if(!this.on||m.kind==INFO&&!m.x)return;if(m.kind==BYE){this.left();return}if(m.seq==this.rx)return ans();if(m.seq!=(this.rx+1&3))return;if(![MV,NEW,NEW+1,INFO].includes(m.kind))return;this.rx=m.seq;if(m.kind==INFO){this.pal=lkGet(m.x);if(w&&w.m[0]==INFO){w.r(1);ans()}else if(this.told)ans();else nap(200).then(()=>this.info());this.met();return}ans();
   if(m.kind==MV){this.q=[];if(w)w.r(1);this.inq.push(m.val);this.feed()}else if(m.kind-NEW!=this.par)this.round()},
  // two phones that look for each other. Both call in the low voice. The one that hears a call first answers in the high voice, and that settles who is who
  pick(m,v){if(v)return m.kind==ACK;if(m.kind!=HI||!LKG[m.val>>5])return false;const c=q=>q?q[1]*256+q[2]:-1,n=m.seq*256+m.val;if(this.called&&n>c(this.hm))return false;this.me=1;this.wa=null;return true},
- async seek(){const me=this.life,gid=LKG.indexOf(this.k)<<5,fresh=()=>{this.old=this.hm;this.hm=[HI,rr(16),gid|rr(32)]};this.hm=this.old=null;this.called=0;this.rx=15;fresh();await nap(300+Math.random()*1800);for(let c=1;me==this.life&&!this.on&&this.me<0;c++){if(c%5==0)fresh();const m=this.hm;this.called=1;const got=new Promise(r=>this.wa={m,r});await this.say(m,0);const ok=await Promise.race([got,nap(2100+Math.random()*2000).then(()=>0)]);if(me!=this.life||this.on||this.me==1)return;this.wa=null;if(ok){this.me=0;this.seed=m[2]&31;this.par=0;this.tx=m[1];this.start()}}},
+ async seek(){const me=this.life,gid=LKG.indexOf(this.k)<<5,fresh=()=>{this.old=this.hm;this.hm=[HI,rr(4),gid|rr(32)]};this.hm=this.old=null;this.called=0;this.rx=3;fresh();await nap(300+Math.random()*1800);for(let c=1;me==this.life&&!this.on&&this.me<0;c++){if(c%5==0)fresh();const m=this.hm;this.called=1;const got=new Promise(r=>this.wa={m,r});await this.say(m,0);const ok=await Promise.race([got,this.quiet(1700+Math.random()*2200,me)]);if(me!=this.life||this.on||this.me==1)return;this.wa=null;if(ok){this.me=0;this.seed=m[2]&31;this.par=0;this.tx=m[1];this.start()}}},
  left(){const k=this.k;const n=lkO();this.close();toast(t.lkby(n));location.hash=k},
  // ---- the game
- start(late){this.on=true;this.game=null;this.pal=null;this.seen=0;mem.set(SU[this.k].p,'L');XS.k=FS.k='';snd.good();const h='#'+this.k+'-link',me=this.life;if(location.hash!=h){history.replaceState(null,'',h);go()}this.meet();setTimeout(()=>me==this.life&&this.info(),late?1500:250);setTimeout(()=>me==this.life&&this.play(),22000)},
+ start(late){this.on=true;this.game=null;this.pal=null;this.seen=0;mem.set(SU[this.k].p,'L');XS.k=FS.k='';snd.good();const h='#'+this.k+'-link',me=this.life;if(location.hash!=h){history.replaceState(null,'',h);go()}this.meet();this.told=0;setTimeout(()=>me==this.life&&this.info(),late?12000:250);setTimeout(()=>me==this.life&&this.play(),22000)},
  // first the owls tell each other who is playing
  meet(){const p=PL.me(),o=this.pal;main.innerHTML=`<div class="wrap su lkp"><h2 class="wh">${o?t.lkme:t.lkok}</h2><div class="lkm"><div>${ava(p,112)}<b>${esc(PL.name(p))}</b></div><i aria-hidden="true">${o?GI.star:'<span class="lkv"><b></b><b></b><b></b></span>'}</i><div>${o?ava(o,112):lkQ(112)}<b>${o?esc(lkO()):'…'}</b></div></div><p class="nt" role="status">${o?'':t.lkmf}</p></div>`},
  met(){if(this.seen||!this.pal)return;this.meet();snd.good();hap([20,40,20]);const me=this.life;let n=0;const w=()=>{if(me!=this.life||this.seen)return;if(++n>5&&!this.q.length||n>40)this.play();else setTimeout(w,400)};w()},
  play(){if(this.seen||!this.on)return;this.seen=1;const h='#'+this.k+'-play';if(location.hash==h)go();else location.hash=h},
  round(){this.par^=1;this.seed=this.seed*13+7&31;this.game=null;this.inq=[];go()},
- again(){if(!this.on)return go();this.send(NEW+(this.par^1),this.seed);this.round()},
+ again(){if(!this.on)return go();this.send(NEW+(this.par^1),0);this.round()},
  // a game gives ready() and play(v). Moves wait until the pieces have stopped moving
  join(g){this.game=g;clearInterval(this.iv);this.iv=setInterval(()=>{if(this.game!=g||!this.on)return clearInterval(this.iv);this.feed()},120);this.show()},
  feed(){const g=this.game;if(this.inq.length&&g&&g.ready())g.play(this.inq.shift());if(g&&!this.tb&&this.sh!=this.turn())this.show()},
